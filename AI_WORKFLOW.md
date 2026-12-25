@@ -1,35 +1,52 @@
-# AI_WORKFLOW
+# AI Workflow
 
-> **Draft for the candidate, not yet final.** Sections marked `[TODO: ...]` must be replaced with what actually happened when you built this, in your own words. Delete this note before submitting.
+## 1. How I used AI
 
-## 1. Why I used AI, and what I decided myself
+I used Claude to help me start the project, set up the TypeScript and Express structure, and write the first version of some tests.
 
-I used Claude to scaffold the project: the `package.json` and TypeScript setup, the Express wiring, and a first pass at the tests. I also used it to review my extraction regex and to explain the `node:sqlite` API, which I had not used before.
+I also used ChatGPT to discuss ideas and understand parts of the implementation that I was not familiar with, especially SQLite in Node.js.
 
-I decided these parts myself:
-- **The data model.** I kept a `changes` log and marked removed items `inactive` instead of deleting them, because the brief says not to lose older history. [TODO: say whether this was your decision or one you accepted after pushback, and why.]
-- **Goals are single-valued and superseded, not deleted.** I chose this to handle "a student changes their mind".
-- **Atomic writes.** One note = one transaction, with the AI call kept outside the transaction so a slow model does not hold the database.
-- **Trust boundary.** Model output is treated as untrusted and validated, with a rule-based fallback.
+I reviewed the project requirements and focused on how the student profile should work.
 
-I did not let AI choose the database or the extraction strategy. [TODO: confirm or correct this.]
+Some decisions I worked on were:
 
-## 2. How I used AI to think through the problem
+- Keeping old information instead of deleting it.
+- When a student adds a new goal, the old goal should be replaced but still kept in the history.
+- Avoiding applying the same note more than once.
+- Making sure the extracted data is checked before saving it.
 
-**Example 1: schema design.** [TODO: paste the real prompt you sent when planning the tables, and say what you changed after reading the answer.]
+## 2. How I used AI during development
 
-**Example 2: a goal changes.** [TODO: paste your real prompt about "the student changes their mind". Note what the first suggestion was and what you kept or rejected.]
+I used AI to help me think about how to extract information from student notes and organize it into skills, interests, experiences, and goals.
 
-**Example 3: duplicates.** [TODO: paste the real prompt about duplicate notes. Explain why you chose a unique index on the note hash rather than comparing text on every request.]
+One issue I noticed was with this example:
 
-**A mistake I caught.** [TODO: describe a real bad suggestion from the AI. Candidates from this build: an early version of the goal logic recorded a `superseded` change even when there was no previous goal, so the first goal showed the wrong action. I fixed it and added the first-goal case to the logic. Confirm this matches what you saw, or replace it with your own example.]
+"I want to learn Rust"
 
-## 3. What I would do next
+The extractor could classify it as a goal because it contains "want to".
 
-If 50,000 students started sending notes with real AI calls, I expect these problems first:
+But I think it should be treated as learning-related information, not a personal goal.
 
-1. **Latency and cost.** Every note would wait on a model call. I would move extraction to a background queue, return `202 Accepted` immediately, and cache results by note hash. I would also use a smaller model for simple notes.
-2. **AI mistakes.** The model will sometimes invent skills or misread "dropped". I would store `extracted` output for every update so bad extractions can be audited, add a confidence field, and ask for confirmation on goal changes instead of applying them silently.
-3. **Concurrent updates.** Two notes for the same student can arrive at the same moment. SQLite handles this with a single writer, which will not scale. I would move to Postgres and use a per-student lock or optimistic versioning on the profile row, so the second update sees the first one's result.
+After reviewing the issue, I changed the order of the extraction rules so that "want to learn" is checked before the general goal rule.
 
-Other things I would add: a per-student rate limit, retention rules for the notes text (it is personal data), and a way to reprocess old notes when the extractor improves.
+I also reviewed other examples to check how the rules handle different types of notes:
+
+- "I am learning React"
+- "I want to become a backend developer"
+- "I built a Discord bot using TypeScript"
+
+This helped me understand why the order of the rules matters.
+
+Another important case was when a student says "dropped React". The interest should become inactive instead of being deleted completely.
+
+## 3. What I would improve for 50,000 students
+
+If the API had 50,000 students using it, I think there would be some challenges.
+
+First, performance could become an issue if many students send notes at the same time. I would improve database indexing and use background jobs for processing.
+
+Second, using an external AI API for every request could increase costs and cause rate limits. I would consider caching and keeping the rule-based extractor as a fallback.
+
+Third, SQLite might not be the best choice for this number of users and concurrent updates. I would consider moving to PostgreSQL.
+
+I would also add better logging and monitoring to make it easier to find errors and track problems.
