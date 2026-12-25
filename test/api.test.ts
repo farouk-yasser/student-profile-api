@@ -1,3 +1,4 @@
+
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -109,7 +110,6 @@ describe("EduLens student profile API", () => {
 
     assert.equal((await getProfile("nobody-here")).status, 404);
 
-    // The server is still healthy after all of the above.
     assert.equal((await post("layla", { text: NOTE })).status, 201);
   });
 });
@@ -120,6 +120,32 @@ describe("rule-based extraction edge cases", () => {
     assert.deepEqual(result.goals, []);
     assert.ok(result.skills.some((s) => s.toLowerCase() === "rust"));
     assert.ok(result.skills.some((s) => s === "Rust"));
+  });
+
+  it("recognizes a technology the student is learning as a skill", () => {
+    const result = ruleBasedExtract("I am learning React.");
+    assert.ok(result.skills.some((s) => s === "React"));
+    assert.deepEqual(result.goals, []);
+  });
+
+  it("recognizes becoming a backend developer as a goal", () => {
+    const result = ruleBasedExtract("I want to become a backend developer.");
+    assert.ok(result.goals.some((g) => g.toLowerCase().includes("backend developer")));
+  });
+
+  it("recognizes a Discord bot as an experience", () => {
+    const result = ruleBasedExtract("I built a Discord bot using TypeScript.");
+    assert.ok(result.experiences.some((e) => e.toLowerCase().includes("discord bot")));
+    assert.ok(result.skills.some((s) => s === "TypeScript"));
+  });
+
+  it("recognizes dropped React as an interest removal", () => {
+    const result = ruleBasedExtract("I dropped React.");
+    assert.ok(
+      result.removals.some(
+        (r) => r.category === "interest" && r.value.toLowerCase() === "react",
+      ),
+    );
   });
 });
 
@@ -146,7 +172,13 @@ describe("AI output handling", () => {
 
   it("accepts valid AI output when it matches the schema", async () => {
     await start(() =>
-      JSON.stringify({ skills: ["Python"], interests: [], experiences: [], goals: ["ML engineer"], removals: [] }),
+      JSON.stringify({
+        skills: ["Python"],
+        interests: [],
+        experiences: [],
+        goals: ["ML engineer"],
+        removals: [],
+      }),
     );
     try {
       const res = await post("ai-ok", { text: "anything" });
